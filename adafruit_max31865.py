@@ -39,6 +39,14 @@ import time
 from adafruit_bus_device import spi_device
 from micropython import const
 
+try:
+    from typing import Tuple
+
+    from busio import SPI
+    from digitalio import DigitalInOut
+except ImportError:
+    pass
+
 __version__ = "0.0.0+auto.0"
 __repo__ = "https://github.com/adafruit/Adafruit_CircuitPython_MAX31865.git"
 
@@ -75,8 +83,8 @@ class MAX31865:
 
     :param ~busio.SPI spi: SPI device
     :param ~digitalio.DigitalInOut cs: Chip Select
-    :param int rtd_nominal: RTD nominal value. Defaults to :const:`100`
-    :param int ref_resistor: Reference resistance. Defaults to :const:`430.0`
+    :param float rtd_nominal: RTD nominal value. Defaults to :const:`100`
+    :param float ref_resistor: Reference resistance. Defaults to :const:`430.0`
     :param int wires: Number of wires. Defaults to :const:`2`
     :param int filter_frequency: . Filter frequency. Default to :const:`60`
     :param int polarity: set to 1 if controller clock idles high. Default 0.
@@ -118,15 +126,15 @@ class MAX31865:
 
     def __init__(
         self,
-        spi,
-        cs,
+        spi: SPI,
+        cs: DigitalInOut,
         *,
-        polarity=0,
-        rtd_nominal=100,
-        ref_resistor=430.0,
-        wires=2,
-        filter_frequency=60,
-    ):
+        polarity: int = 0,
+        rtd_nominal: float = 100,
+        ref_resistor: float = 430.0,
+        wires: int = 2,
+        filter_frequency: int = 60,
+    ) -> None:
         self.rtd_nominal = rtd_nominal
         self.ref_resistor = ref_resistor
         self._device = spi_device.SPIDevice(spi, cs, baudrate=500000, polarity=polarity, phase=1)
@@ -152,7 +160,7 @@ class MAX31865:
         self.bias = False
         self.auto_convert = False
 
-    def _read_u8(self, address):
+    def _read_u8(self, address: int) -> int:
         # Read an 8-bit unsigned value from the specified 8-bit address.
         with self._device as device:
             self._BUFFER[0] = address & 0x7F
@@ -160,7 +168,7 @@ class MAX31865:
             device.readinto(self._BUFFER, end=1)
         return self._BUFFER[0]
 
-    def _read_u16(self, address):
+    def _read_u16(self, address: int) -> int:
         # Read a 16-bit BE unsigned value from the specified 8-bit address.
         with self._device as device:
             self._BUFFER[0] = address & 0x7F
@@ -168,7 +176,7 @@ class MAX31865:
             device.readinto(self._BUFFER, end=2)
         return (self._BUFFER[0] << 8) | self._BUFFER[1]
 
-    def _write_u8(self, address, val):
+    def _write_u8(self, address: int, val: int) -> None:
         # Write an 8-bit unsigned value to the specified 8-bit address.
         with self._device as device:
             self._BUFFER[0] = (address | 0x80) & 0xFF
@@ -176,12 +184,12 @@ class MAX31865:
             device.write(self._BUFFER, end=2)
 
     @property
-    def bias(self):
+    def bias(self) -> bool:
         """The state of the sensor's bias (True/False)."""
         return bool(self._read_u8(_MAX31865_CONFIG_REG) & _MAX31865_CONFIG_BIAS)
 
     @bias.setter
-    def bias(self, val):
+    def bias(self, val: bool) -> None:
         config = self._read_u8(_MAX31865_CONFIG_REG)
         if val:
             config |= _MAX31865_CONFIG_BIAS  # Enable bias.
@@ -190,14 +198,14 @@ class MAX31865:
         self._write_u8(_MAX31865_CONFIG_REG, config)
 
     @property
-    def auto_convert(self):
+    def auto_convert(self) -> bool:
         """The state of the sensor's automatic conversion
         mode (True/False).
         """
         return bool(self._read_u8(_MAX31865_CONFIG_REG) & _MAX31865_CONFIG_MODEAUTO)
 
     @auto_convert.setter
-    def auto_convert(self, val):
+    def auto_convert(self, val: bool) -> None:
         config = self._read_u8(_MAX31865_CONFIG_REG)
         if val:
             config |= _MAX31865_CONFIG_MODEAUTO  # Enable auto convert.
@@ -208,7 +216,7 @@ class MAX31865:
         self._write_u8(_MAX31865_CONFIG_REG, config)
 
     @property
-    def fault(self):
+    def fault(self) -> Tuple[bool, bool, bool, bool, bool, bool]:
         """The fault state of the sensor.  Use :meth:`clear_faults` to clear the
         fault state.  Returns a 6-tuple of boolean values which indicate if any
         faults are present:
@@ -229,14 +237,14 @@ class MAX31865:
         ovuv = bool(faults & _MAX31865_FAULT_OVUV)
         return (highthresh, lowthresh, refinlow, refinhigh, rtdinlow, ovuv)
 
-    def clear_faults(self):
+    def clear_faults(self) -> None:
         """Clear any fault state previously detected by the sensor."""
         config = self._read_u8(_MAX31865_CONFIG_REG)
         config &= ~0x2C
         config |= _MAX31865_CONFIG_FAULTSTAT
         self._write_u8(_MAX31865_CONFIG_REG, config)
 
-    def read_rtd(self):
+    def read_rtd(self) -> int:
         """Perform a raw reading of the thermocouple and return its 15-bit
         value.  You'll need to manually convert this to temperature using the
         nominal value of the resistance-to-digital conversion and some math.  If you just want
@@ -261,15 +269,15 @@ class MAX31865:
         return rtd
 
     @property
-    def resistance(self):
+    def resistance(self) -> float:
         """Read the resistance of the RTD and return its value in Ohms."""
-        resistance = self.read_rtd()
+        resistance: float = self.read_rtd()
         resistance /= 32768
         resistance *= self.ref_resistor
         return resistance
 
     @property
-    def temperature(self):
+    def temperature(self) -> float:
         """Read the temperature of the sensor and return its value in degrees
         Celsius.
         """
